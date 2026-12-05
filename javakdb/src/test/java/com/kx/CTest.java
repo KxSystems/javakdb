@@ -5,6 +5,8 @@ import static org.junit.Assert.assertTrue;
 import java.util.UUID;
 import java.util.Arrays;
 import java.util.Random;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.time.LocalTime;
 import java.time.Instant;
@@ -14,6 +16,9 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import org.junit.Test;
 import org.junit.Assert;
+import org.junit.Assume;
+import org.newsclub.net.unix.AFUNIXServerSocket;
+import org.newsclub.net.unix.AFUNIXSocketAddress;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -2030,6 +2035,47 @@ public class CTest
                 }
             }
             assertThreadSucceeded(peer, failure);
+        }
+    }
+
+    @Test
+    public void testConnectAbstractUnixExchangesIpcMessages() throws Exception {
+        Assume.assumeTrue("Linux".equals(System.getProperty("os.name")));
+        String name = "javakdb-test-" + UUID.randomUUID() + "\0";
+        AFUNIXSocketAddress address = AFUNIXSocketAddress.inAbstractNamespace(name);
+        c codec = new c();
+        byte[] request = codec.serialize(1, "1+1".toCharArray(), false);
+        byte[] response = codec.serialize(2, 2, false);
+
+        try (AFUNIXServerSocket server = address.newBoundServerSocket()) {
+            FutureTask<Void> exchange = new FutureTask<>(() -> {
+                try (Socket peer = server.accept()) {
+                    peer.setSoTimeout(5000);
+                    DataInputStream input = new DataInputStream(peer.getInputStream());
+                    byte[] handshake = new byte[5];
+                    input.readFully(handshake);
+                    Assert.assertArrayEquals(new byte[]{'u', ':', 'p', 3, 0}, handshake);
+                    peer.getOutputStream().write(3);
+                    byte[] received = new byte[request.length];
+                    input.readFully(received);
+                    Assert.assertArrayEquals(request, received);
+                    peer.getOutputStream().write(response);
+                }
+                return null;
+            });
+            Thread peer = new Thread(exchange);
+            peer.setDaemon(true);
+            peer.start();
+
+            c connection = c.connectAbstractUnix(name, "u:p");
+            try {
+                Assert.assertTrue(connection.isLoopback);
+                connection.s.setSoTimeout(5000);
+                Assert.assertEquals(2, connection.k("1+1"));
+            } finally {
+                connection.close();
+            }
+            exchange.get(5, TimeUnit.SECONDS);
         }
     }
 

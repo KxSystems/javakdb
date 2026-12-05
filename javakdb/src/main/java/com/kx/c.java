@@ -49,6 +49,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
+import org.newsclub.net.unix.AFUNIXSocket;
+import org.newsclub.net.unix.AFUNIXSocketAddress;
+
 /**
  * Connector class for interfacing with a kdb+ process. This class is essentially a serializer/deserializer of java types
  * to/from the kdb+ ipc wire format, enabling remote method invocation in kdb+ via tcp/ip.
@@ -396,6 +399,43 @@ public class c{
     } catch(IOException | KException | RuntimeException e) {
       closeAfterFailure(e);
       throw e;
+    }
+  }
+  /**
+   * Connects to a local kdb+ process over a Linux abstract Unix domain socket.
+   * Requires junixsocket and its native library at runtime.
+   *
+   * @param name abstract socket name, for example "/tmp/kx.5010", without the leading
+   *             '@' displayed by Linux tools. Include any trailing NUL bytes in the name.
+   * @param usernamepassword ASCII "username:password", or null for no credentials
+   * @return the connected kdb+ IPC client
+   * @throws KException if access is denied
+   * @throws IOException if the socket cannot be opened or the handshake fails
+   * @throws IllegalArgumentException if the name is empty or credentials contain non-ASCII or NUL characters
+   */
+  public static c connectAbstractUnix(String name,String usernamepassword) throws KException,IOException{
+    return AbstractUnix.connect(name,usernamepassword);
+  }
+
+  // Keep junixsocket classes out of verification of the client class.
+  private static final class AbstractUnix {
+    private static c connect(String name,String usernamepassword) throws KException,IOException{
+      if(name.isEmpty())
+        throw new IllegalArgumentException("The abstract Unix domain socket name is empty");
+      AFUNIXSocketAddress address=AFUNIXSocketAddress.inAbstractNamespace(name);
+      c connection=new c();
+      connection.s=AFUNIXSocket.newInstance();
+      try {
+        connection.s.connect(address);
+        connection.isLoopback=true;
+        connection.inStream=new DataInputStream(connection.s.getInputStream());
+        connection.outStream=connection.s.getOutputStream();
+        connection.clientHandshake(usernamepassword);
+        return connection;
+      } catch(IOException | KException | RuntimeException e) {
+        connection.closeAfterFailure(e);
+        throw e;
+      }
     }
   }
   /**

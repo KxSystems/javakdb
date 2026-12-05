@@ -378,13 +378,41 @@ To troubleshoot, supply `-Djavax.net.debug=ssl` on the command line when invokin
 
 kdb+ can use UDS for comms, see [here](https://code.kx.com/q/basics/listening-port/#unix-domain-socket) for details.
 
-Java ipc requires java version 16 or greater, OS support & client/server residing on same machine.
+Both processes must run on the same host.
+The filesystem socket constructor requires Java 16 or later and OS support.
 Java reference [here](https://inside.java/2021/02/03/jep380-unix-domain-sockets-channels/)
 
-example of client connection when kdb+ listening on 5010
+For a filesystem socket (for example, on macOS with q listening on port 5010):
 ```java
 c=new c("/tmp/kx.5010",System.getProperty("user.name")+":mypassword");
 ```
+
+On Linux, q 3.5 and later use abstract sockets. Add junixsocket to your application
+to connect directly. With Maven, declare the optional dependency explicitly:
+
+```xml
+<dependency>
+  <groupId>com.kohlschutter.junixsocket</groupId>
+  <artifactId>junixsocket-core</artifactId>
+  <version>2.11.1</version>
+  <type>pom</type>
+</dependency>
+```
+
+```java
+c connection = c.connectAbstractUnix("/tmp/kx.5010", "username:password");
+try {
+    System.out.println(connection.k("1+1"));
+} finally {
+    connection.close();
+}
+```
+
+Check the listening address with `ss -xln`. For `@/tmp/kx.5010`, pass `/tmp/kx.5010`.
+If q uses a custom `QUDSPATH`, use the name shown for that listener. If the printed name
+includes trailing `@` characters representing NUL padding, include the corresponding
+`\0` characters in the Java string. The abstract socket client uses junixsocket's
+native transport, so it works without Java 16's filesystem socket API.
 
 example of creating server when kdb+ connecting with h:hopen`:unix://1234
 ```java
