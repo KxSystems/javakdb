@@ -2039,7 +2039,7 @@ public class CTest
     }
 
     @Test
-    public void testConnectAbstractUnixExchangesIpcMessages() throws Exception {
+    public void testConnectAbstractUnixDomainSocketExchangesIpcMessages() throws Exception {
         Assume.assumeTrue("Linux".equals(System.getProperty("os.name")));
         String name = "javakdb-test-" + UUID.randomUUID() + "\0";
         AFUNIXSocketAddress address = AFUNIXSocketAddress.inAbstractNamespace(name);
@@ -2067,7 +2067,7 @@ public class CTest
             peer.setDaemon(true);
             peer.start();
 
-            c connection = c.connectAbstractUnix(name, "u:p");
+            c connection = c.connectAbstractUnixDomainSocket(name, "u:p");
             try {
                 Assert.assertTrue(connection.isLoopback);
                 connection.s.setSoTimeout(5000);

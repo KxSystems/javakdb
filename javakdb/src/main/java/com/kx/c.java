@@ -413,12 +413,12 @@ public class c{
    * @throws IOException if the socket cannot be opened or the handshake fails
    * @throws IllegalArgumentException if the name is empty or credentials contain non-ASCII or NUL characters
    */
-  public static c connectAbstractUnix(String name,String usernamepassword) throws KException,IOException{
-    return AbstractUnix.connect(name,usernamepassword);
+  public static c connectAbstractUnixDomainSocket(String name,String usernamepassword) throws KException,IOException{
+    return AbstractUnixDomainSocket.connect(name,usernamepassword);
   }
 
   // Keep junixsocket classes out of verification of the client class.
-  private static final class AbstractUnix {
+  private static final class AbstractUnixDomainSocket {
     private static c connect(String name,String usernamepassword) throws KException,IOException{
       if(name.isEmpty())
         throw new IllegalArgumentException("The abstract Unix domain socket name is empty");

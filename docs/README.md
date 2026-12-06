@@ -400,7 +400,7 @@ to connect directly. With Maven, declare the optional dependency explicitly:
 ```
 
 ```java
-c connection = c.connectAbstractUnix("/tmp/kx.5010", "username:password");
+c connection = c.connectAbstractUnixDomainSocket("/tmp/kx.5010", "username:password");
 try {
     System.out.println(connection.k("1+1"));
 } finally {
