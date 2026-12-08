@@ -27,6 +27,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
 import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.UnsupportedCharsetException;
@@ -2030,6 +2031,69 @@ public class CTest
                 }
             }
             assertThreadSucceeded(peer, failure);
+        }
+    }
+
+    @Test
+    public void testChannelPeerLocality() throws Exception {
+        Assert.assertTrue(c.isLocalChannelPeer(new InetSocketAddress("127.0.0.1", 5010)));
+        Assert.assertTrue(c.isLocalChannelPeer(new InetSocketAddress("::1", 5010)));
+        Assert.assertFalse(c.isLocalChannelPeer(new InetSocketAddress("192.0.2.1", 5010)));
+        Assert.assertFalse(c.isLocalChannelPeer(new InetSocketAddress("2001:db8::1", 5010)));
+        Assert.assertFalse(c.isLocalChannelPeer(new InetSocketAddress(5010)));
+        Assert.assertFalse(c.isLocalChannelPeer(InetSocketAddress.createUnresolved("unresolved.invalid", 5010)));
+        Assert.assertFalse(c.isLocalChannelPeer(null));
+        Assert.assertFalse(c.isLocalChannelPeer(new java.net.SocketAddress() {}));
+        Assert.assertFalse(c.isLocalChannelPeer(new InetSocketAddress("127.0.0.1", 5010) {}));
+    }
+
+    @Test
+    public void testJdkUnixChannelPeerLocality() throws Exception {
+        Class<?> type;
+        try {
+            type = Class.forName("java.net.UnixDomainSocketAddress");
+        } catch (ClassNotFoundException e) {
+            org.junit.Assume.assumeNoException(e);
+            return;
+        }
+        java.net.SocketAddress address = (java.net.SocketAddress)
+            type.getMethod("of", String.class).invoke(null, "/tmp/kx.5010");
+        Assert.assertTrue(c.isLocalChannelPeer(address));
+    }
+
+    @Test(timeout = 5000)
+    public void testConnectedChannelClientHandshakeAndQuery() throws Exception {
+        // A loopback channel allows the transport-independent handshake to run on Java 8.
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+             SocketChannel channel = SocketChannel.open(server.getLocalSocketAddress());
+             Socket peer = server.accept()) {
+            peer.setSoTimeout(3000);
+            OutputStream out = peer.getOutputStream();
+            out.write(3);
+            out.write(new c().serialize(2, Long.valueOf(2), false));
+            c client = new c(channel, "user:pass");
+            try {
+                Assert.assertTrue(client.isLoopback);
+                Assert.assertEquals(Long.valueOf(2), client.k("1+1"));
+                DataInputStream in = new DataInputStream(peer.getInputStream());
+                byte[] handshake = new byte[11];
+                in.readFully(handshake);
+                Assert.assertArrayEquals("user:pass\003\000".getBytes(StandardCharsets.US_ASCII), handshake);
+            } finally {
+                client.close();
+            }
+            Assert.assertFalse(channel.isOpen());
+        }
+    }
+
+    @Test(timeout = 5000)
+    public void testConnectedChannelClosesOnHandshakeFailure() throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+             SocketChannel channel = SocketChannel.open(server.getLocalSocketAddress());
+             Socket peer = server.accept()) {
+            peer.shutdownOutput();
+            Assert.assertThrows(c.KException.class, () -> new c(channel, ""));
+            Assert.assertFalse(channel.isOpen());
         }
     }
 

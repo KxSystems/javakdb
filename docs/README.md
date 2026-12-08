@@ -378,15 +378,55 @@ To troubleshoot, supply `-Djavax.net.debug=ssl` on the command line when invokin
 
 kdb+ can use UDS for comms, see [here](https://code.kx.com/q/basics/listening-port/#unix-domain-socket) for details.
 
-Java ipc requires java version 16 or greater, OS support & client/server residing on same machine.
+### Client (Mac)
+
+The filesystem socket constructor requires Java 16 or later and OS support.
 Java reference [here](https://inside.java/2021/02/03/jep380-unix-domain-sockets-channels/)
 
-example of client connection when kdb+ listening on 5010
+Example client connection on macOS when kdb+ listens on port 5010
 ```java
 c=new c("/tmp/kx.5010",System.getProperty("user.name")+":mypassword");
 ```
 
-example of creating server when kdb+ connecting with h:hopen`:unix://1234
+### Client (Linux)
+
+On Linux, q 3.5 and later use the abstract namespace. Add this dependency to the client application:
+
+```xml
+<dependency>
+  <groupId>com.kohlschutter.junixsocket</groupId>
+  <artifactId>junixsocket-core</artifactId>
+  <version>2.11.1</version>
+  <type>pom</type>
+</dependency>
+```
+
+Example client connection on Linux when kdb+ listens on port 5010
+
+```java
+import com.kx.c;
+import org.newsclub.net.unix.AFUNIXSocketAddress;
+import org.newsclub.net.unix.AFUNIXSocketChannel;
+
+// Inside a method that handles IOException and c.KException
+AFUNIXSocketAddress address = AFUNIXSocketAddress.inAbstractNamespace("/tmp/kx.5010");
+c client = new c(AFUNIXSocketChannel.open(address), System.getProperty("user.name")+":mypassword");
+try {
+    System.out.println(client.k("1+1"));
+} finally {
+    client.close();
+}
+```
+
+The same constructor accepts a connected, blocking TCP `SocketChannel`. The client
+owns the channel and closes it if setup or authentication fails. For channel
+connections, javakdb treats JDK and junixsocket Unix addresses and loopback IP
+peers as local for compression. Unrecognised address types are treated as remote.
+
+### Server
+
+Example of creating a filesystem socket server on macOS when kdb+ connecting to Java application with h:hopen`:unix://1234
+
 ```java
 java.net.UnixDomainSocketAddress address = java.net.UnixDomainSocketAddress.of("/tmp/kx.1234");
 ServerSocketChannel serverChannel = ServerSocketChannel.open(java.net.StandardProtocolFamily.UNIX);

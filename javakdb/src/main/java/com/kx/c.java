@@ -199,6 +199,30 @@ public class c{
     outStream=s.getOutputStream();
   }
 
+  // Both supported Unix address classes are final. Keep the core usable on Java 8
+  // and without junixsocket. Its AF_UNIX and other address families extend InetSocketAddress.
+  static boolean isLocalChannelPeer(SocketAddress peer){
+    if(peer==null)
+      return false;
+    Class<?> type=peer.getClass();
+    if(type==InetSocketAddress.class){
+      InetAddress address=((InetSocketAddress)peer).getAddress();
+      return address!=null && address.isLoopbackAddress();
+    }
+    String name=type.getName();
+    return "java.net.UnixDomainSocketAddress".equals(name)
+        || "org.newsclub.net.unix.AFUNIXSocketAddress".equals(name);
+  }
+
+  private void configureChannelPeer() throws IOException{
+    SocketAddress peer=channel.getRemoteAddress();
+    isLoopback=isLocalChannelPeer(peer);
+    if(peer!=null && peer.getClass()==InetSocketAddress.class){
+      channel.setOption(StandardSocketOptions.TCP_NODELAY,true);
+      channel.setOption(StandardSocketOptions.SO_KEEPALIVE,true);
+    }
+  }
+
   private static IOException close(IOException failure, java.io.Closeable resource) {
     if (null == resource)
       return failure;
@@ -310,13 +334,7 @@ public class c{
     try {
       channel=s.accept();
       channel.configureBlocking(true);
-      SocketAddress addr=channel.getRemoteAddress();
-      if(addr instanceof InetSocketAddress){
-        isLoopback=isLoopback(((InetSocketAddress)addr).getAddress());
-        channel.setOption(StandardSocketOptions.TCP_NODELAY, true);
-        channel.setOption(StandardSocketOptions.SO_KEEPALIVE, true);
-      }else
-        isLoopback=true;
+      configureChannelPeer();
       serverHandshake(a);
     } catch(IOException | RuntimeException e) {
       closeAfterFailure(e);
@@ -373,15 +391,18 @@ public class c{
    * as kdb+ target. Requires OS support.
    * The maximum transmissible message size is 2GB due to a limitation with the maximum array size in Java, therefore <a href="https://code.kx.com/q/basics/ipc/#handshake">
    * capability 3</a> will be used within the kdb+ handshake.
-   * @param file uds file e.g. "/tmp/kx.5010" is the default with kdb+ listening on port 5010
+   * @param file filesystem socket path, e.g. "/tmp/kx.5010" on macOS
    * @param usernamepassword Username and password as "username:password" for remote authorization
    * @throws KException if access denied
    * @throws IOException if an I/O error occurs.
    * @throws UnsupportedOperationException if UDS not supported on this version of java (requires version 16 or greater)
    */
   public c(String file,String usernamepassword) throws KException,IOException,UnsupportedOperationException{
-    this();
-    Object address = null;
+    this(openUnixChannel(file),usernamepassword);
+  }
+
+  private static SocketChannel openUnixChannel(String file) throws IOException{
+    Object address;
     try{
       Class<?> myClass = Class.forName("java.net.UnixDomainSocketAddress");
       Method method = myClass.getDeclaredMethod("of", String.class);
@@ -389,9 +410,27 @@ public class c{
     }catch(Exception e){
       throw new UnsupportedOperationException("Unix domain sockets not supported with this version of Java");
     }
-    channel = SocketChannel.open((java.net.SocketAddress)address);
-    isLoopback=true;
+    return SocketChannel.open((SocketAddress)address);
+  }
+
+  /**
+   * Starts a kdb+ client handshake on an already connected, blocking stream channel.
+   * Takes ownership of the channel and closes it if initialization fails.
+   * @param channel connected TCP or Unix domain socket channel
+   * @param usernamepassword credentials for the q IPC handshake
+   * @throws IOException if the channel is disconnected or I/O fails
+   * @throws IllegalArgumentException if the channel is nonblocking
+   * @throws KException if access is denied
+   */
+  public c(SocketChannel channel,String usernamepassword) throws IOException,KException{
+    this();
+    this.channel=java.util.Objects.requireNonNull(channel,"channel");
     try {
+      if(!channel.isConnected())
+        throw new IOException("Socket channel is not connected");
+      if(!channel.isBlocking())
+        throw new IllegalArgumentException("Socket channel must be blocking");
+      configureChannelPeer();
       clientHandshake(usernamepassword);
     } catch(IOException | KException | RuntimeException e) {
       closeAfterFailure(e);
