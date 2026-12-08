@@ -42,6 +42,10 @@
     <url>https://github.com/KxSystems/javakdb/tree/master</url>
   </scm>
 
+  <properties>
+    <sonar.skip>true</sonar.skip>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>com.kx</groupId>
