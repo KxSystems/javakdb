@@ -1107,7 +1107,7 @@ public class c{
     return (dateAsInt==ni?LocalDate.MIN:LocalDate.ofEpochDay(10957L+dateAsInt));
   }
   private static int convertLocalDate(LocalDate d){
-    if (d==LocalDate.MIN)
+    if (LocalDate.MIN.equals(d))
        return ni;
     long daysSince2000=d.toEpochDay()-DAYS_BETWEEN_1970_2000;
     if (daysSince2000<Integer.MIN_VALUE||daysSince2000>Integer.MAX_VALUE)
@@ -1187,7 +1187,7 @@ public class c{
     return Instant.ofEpochMilli(MILLS_BETWEEN_1970_2000+1000*d).plusNanos((int)(timeAsLong-NANOS_IN_SEC*d));
   }
   private static long convertInstant(Instant v){
-      return v==Instant.MIN?nj:(v.getEpochSecond()-SECONDS_BETWEEN_1970_2000)*1_000_000_000L+v.getNano();
+      return Instant.MIN.equals(v)?nj:(v.getEpochSecond()-SECONDS_BETWEEN_1970_2000)*1_000_000_000L+v.getNano();
   }
   /**
    * Write Instant to serialization buffer in big endian format
