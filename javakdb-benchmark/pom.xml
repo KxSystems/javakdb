@@ -47,6 +47,7 @@
   </scm>
 
   <properties>
+    <sonar.skip>true</sonar.skip>
     <jmh.version>1.37</jmh.version>
   </properties>
 
